@@ -1,0 +1,55 @@
+---
+# Playbook: bring a fresh Ubuntu box up to a sane baseline.
+#
+# Run:  ansible-playbook -i inventory.ini playbook.yml --check   # dry run
+#       ansible-playbook -i inventory.ini playbook.yml           # for real
+#
+# Idempotency is the superpower: run it 10 times, the result is the
+# same as running it once. (Terraform idea, applied to config.)
+
+- name: Baseline hardening + web stack on Ubuntu servers
+  hosts: webservers
+  become: true            # sudo for every task
+
+  vars:
+    packages:
+      - nginx
+      - docker.io
+      - htop
+      - unzip
+
+  tasks:
+    - name: Update apt cache (only if older than 1 hour)
+      ansible.builtin.apt:
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Install baseline packages
+      ansible.builtin.apt:
+        name: "{{ packages }}"
+        state: present
+
+    - name: Ensure nginx is running and enabled at boot
+      ansible.builtin.service:
+        name: nginx
+        state: started
+        enabled: true
+
+    - name: Deploy a landing page from a template
+      ansible.builtin.template:
+        src: templates/index.html.j2
+        dest: /var/www/html/index.html
+        mode: "0644"
+      notify: restart nginx     # handler runs ONLY if the file changed
+
+    - name: Add deploy user
+      ansible.builtin.user:
+        name: deploy
+        groups: docker
+        shell: /bin/bash
+
+  handlers:
+    - name: restart nginx
+      ansible.builtin.service:
+        name: nginx
+        state: restarted
