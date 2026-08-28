@@ -1,0 +1,53 @@
+# Monitoring stack: Prometheus + Grafana + node-exporter
+#
+# Run:  docker compose up -d
+# Then:
+#   Prometheus → http://localhost:9090        (query: up)
+#   Grafana    → http://localhost:3000       (login admin/admin)
+#     → Add data source → Prometheus → URL http://prometheus:9090
+#     → Import dashboard ID 1860 (Node Exporter Full)
+#
+# `docker compose down -v` removes everything INCLUDING stored metrics.
+
+services:
+  prometheus:
+    image: prom/prometheus:latest
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=15d
+    restart: unless-stopped
+
+  node-exporter:
+    image: prom/node-exporter:latest
+    pid: host                    # see real host metrics from inside the container
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/rootfs:ro
+    command:
+      - --path.procfs=/host/proc
+      - --path.sysfs=/host/sys
+      - --path.rootfs=/rootfs
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:latest
+    ports:
+      - "3000:3000"
+    volumes:
+      - grafana-data:/var/lib/grafana
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin    # obviously dev-only :)
+    depends_on:
+      - prometheus
+    restart: unless-stopped
+
+volumes:
+  prometheus-data:
+  grafana-data:
